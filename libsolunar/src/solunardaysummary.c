@@ -8,6 +8,9 @@
   Copyright (c)1990-2020 Kevin Boone. Distributed under the terms of the
   GNU Public Licence, v3.0
 
+  Modified 2026-12 by Mahan Electronic (MahanElectronic/solunar):
+  transits, lower transits and declination in the summary and its JSON.
+
   ==========================================================================*/
 
 #include <stdlib.h>
@@ -58,6 +61,12 @@ struct _SolunarDaySummary
   double latitude;
   time_t date;
   int moon_flags;
+  // MahanElectronic fork
+  int n_transits;
+  int n_lower_transits;
+  time_t transits[N_MOON_EVENTS];
+  time_t lower_transits[N_MOON_EVENTS];
+  double moon_declination; // degrees, at 'date'
   };
 
 
@@ -109,6 +118,13 @@ SolunarDaySummary *solunar_day_summary_create
     self->moonrises, N_MOON_EVENTS, &self->nrises); 
   moontimes_get_moonsets (tstart, tend, latitude, longitude, 
     self->moonsets, N_MOON_EVENTS, &self->nsets); 
+
+  // MahanElectronic fork: the moon's transits over the whole local day,
+  //  to its last second (rises and sets stop at 23:59:00).
+  time_t tday_end = datetimeconv_make_time_on_day (date, 23, 59, 59, tz);
+  moontimes_get_transits (tstart, tday_end, longitude, 
+    self->transits, N_MOON_EVENTS, &self->n_transits,
+    self->lower_transits, N_MOON_EVENTS, &self->n_lower_transits);
   
   // In principle, this calculation should take into account the
   //  fact that the Earth moves in its orbit between sunrise and
@@ -129,6 +145,10 @@ SolunarDaySummary *solunar_day_summary_create
   moonephemera_get_moon_state (latitude, longitude, date, 
        &self->moon_phase_name, &self->moon_phase, &self->moon_age, 
        &self->moon_distance, &self->moon_flags);
+
+  // MahanElectronic fork: declination at the same time as phase and distance
+  double moon_ra;
+  moonephemera_get_ra_and_dec (date, &moon_ra, &self->moon_declination);
 
   if (tz) self->tz_city = strdup (tz);
   if (city) self->city = strdup (city);
@@ -511,6 +531,63 @@ extern const char *solunar_day_summary_get_tz_city
 
 /*============================================================================
  
+  MahanElectronic fork: transits and declination
+
+  ==========================================================================*/
+int solunar_day_summary_get_n_transits (const SolunarDaySummary *self)
+  {
+  assert (self != NULL);
+  return self->n_transits;
+  }
+
+time_t solunar_day_summary_get_moon_transit (const SolunarDaySummary *self,
+         int n)
+  {
+  assert (self != NULL);
+  assert (n >= 0 && n < self->n_transits);
+  return self->transits[n];
+  }
+
+int solunar_day_summary_get_n_lower_transits (const SolunarDaySummary *self)
+  {
+  assert (self != NULL);
+  return self->n_lower_transits;
+  }
+
+time_t solunar_day_summary_get_moon_lower_transit 
+         (const SolunarDaySummary *self, int n)
+  {
+  assert (self != NULL);
+  assert (n >= 0 && n < self->n_lower_transits);
+  return self->lower_transits[n];
+  }
+
+double solunar_day_summary_get_moon_declination (const SolunarDaySummary *self)
+  {
+  assert (self != NULL);
+  return self->moon_declination;
+  }
+
+/*============================================================================
+ 
+  solunar_day_summary_append_times (MahanElectronic fork)
+
+  ==========================================================================*/
+static void solunar_day_summary_append_times (KString *json, const char *key,
+         const time_t *times, int n, const char *tz_city)
+  {
+  kstring_append_printf (json, "\"%s\":[", key);
+  for (int i = 0; i < n; i++)
+    {
+    char *s = datetimeconv_format_time ("24hr", tz_city, times[i]); 
+    kstring_append_printf (json, "%s\"%s\"", i ? "," : "", s);
+    free (s);
+    }
+  kstring_append_printf (json, "],\n");
+  }
+
+/*============================================================================
+ 
   solunar_day_summary_to_json
 
   ==========================================================================*/
@@ -647,7 +724,15 @@ KString *solunar_day_summary_to_json (const SolunarDaySummary *self)
   kstring_append_printf (json, "\"moon phase name\":\"%s\",\n",    
     self->moon_phase_name);
   kstring_append_printf (json, "\"moon phase\":%g,\n", self->moon_phase);
-  kstring_append_printf (json, "\"moon age\":%g\n", self->moon_age);
+  kstring_append_printf (json, "\"moon age\":%g,\n", self->moon_age);
+  // MahanElectronic fork: what tide timing and range depend on
+  solunar_day_summary_append_times (json, "transits", self->transits,
+    self->n_transits, tz_city);
+  solunar_day_summary_append_times (json, "lower transits", 
+    self->lower_transits, self->n_lower_transits, tz_city);
+  kstring_append_printf (json, "\"moon declination\":%g,\n", 
+    self->moon_declination);
+  kstring_append_printf (json, "\"moon distance\":%g\n", self->moon_distance);
 
   kstring_append_printf (json, "}");
   kstring_append_printf (json, "}");

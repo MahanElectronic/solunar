@@ -7,6 +7,9 @@
   Copyright (c)1990-2020 Kevin Boone. Distributed under the terms of the
   GNU Public Licence, v3.0
 
+  Modified 2026-12 by Mahan Electronic (MahanElectronic/solunar):
+  moonephemera_get_distance().
+
   ==========================================================================*/
 #pragma once
 
@@ -28,6 +31,11 @@ extern void moonephemera_get_moon_state (double latitude, double longitude,
 /** Get the moon phase in English for the specified phase value, 
  * which lies between 0 (new) and 1 (new) with full at 0.5 */
 const char *moonephemera_get_phase_name (double phase);
+
+/** Distance between the centres of the Earth and the moon, in km, at the
+ * specified time (J. Meeus, Astronomical Algorithms, chapter 47).
+ * MahanElectronic fork. */
+extern double moonephemera_get_distance (time_t t);
 
 /* Get the sine of the moon's angle above the horizon, at a specific
  * time and location. A negative result indicates that the sun is

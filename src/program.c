@@ -7,6 +7,9 @@
   Copyright (c)1990-2020 Kevin Boone. Distributed under the terms of the
   GNU Public Licence, v3.0
 
+  Modified 2026-12 by Mahan Electronic (MahanElectronic/solunar):
+  the moon's transits and declination in the -f text output.
+
   ==========================================================================*/
 #include <stdio.h> 
 #include <time.h> 
@@ -364,6 +367,39 @@ static void program_format_day_summary (const ProgramContext *context,
     {
     printf ("  Moon age %.1f days since new\n", moon_age);
     printf ("  Moon distance %g km\n", moon_distance); 
+    // MahanElectronic fork: transits and declination
+    int n_transits = solunar_day_summary_get_n_transits (sds);
+    if (n_transits > 0)
+      {
+      printf ("  Moon transit "); 
+      for (int i = 0; i < n_transits; i++)
+        {
+        char *s = datetimeconv_format_time (clocktime, tz_city, 
+           solunar_day_summary_get_moon_transit (sds, i));
+        printf ("%s ", s); 
+        free (s);
+        }
+      printf ("\n"); 
+      }
+    else
+      printf ("  No moon transit on this day\n");
+    int n_lower = solunar_day_summary_get_n_lower_transits (sds);
+    if (n_lower > 0)
+      {
+      printf ("  Moon lower transit "); 
+      for (int i = 0; i < n_lower; i++)
+        {
+        char *s = datetimeconv_format_time (clocktime, tz_city, 
+           solunar_day_summary_get_moon_lower_transit (sds, i));
+        printf ("%s ", s); 
+        free (s);
+        }
+      printf ("\n"); 
+      }
+    else
+      printf ("  No moon lower transit on this day\n");
+    printf ("  Moon declination %.2f degrees\n", 
+      solunar_day_summary_get_moon_declination (sds));
     }
 
   KLOG_OUT

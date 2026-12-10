@@ -7,6 +7,9 @@
   Copyright (c)1990-2020 Kevin Boone. Distributed under the terms of the
   GNU Public Licence, v3.0
 
+  Modified 2026-12 by Mahan Electronic (MahanElectronic/solunar):
+  transits, lower transits and declination in the summary.
+
   ==========================================================================*/
 #pragma once
 
@@ -115,6 +118,20 @@ extern time_t solunar_day_summary_get_sunset (const SolunarDaySummary *self);
 
 extern const char *solunar_day_summary_get_tz_city 
                  (const SolunarDaySummary *self);
+
+/* MahanElectronic fork: the moon's upper transits (on the meridian, at its
+ * highest) and lower transits during the local day, 0 or 1 of each on an
+ * ordinary day, and its declination in degrees at the summary's date (the
+ * time phase and distance are computed at). */
+extern int solunar_day_summary_get_n_transits (const SolunarDaySummary *self);
+extern time_t solunar_day_summary_get_moon_transit 
+                (const SolunarDaySummary *self, int n);
+extern int solunar_day_summary_get_n_lower_transits 
+                (const SolunarDaySummary *self);
+extern time_t solunar_day_summary_get_moon_lower_transit 
+                (const SolunarDaySummary *self, int n);
+extern double solunar_day_summary_get_moon_declination 
+                (const SolunarDaySummary *self);
 
 extern KString *solunar_day_summary_to_json (const SolunarDaySummary *self);
 

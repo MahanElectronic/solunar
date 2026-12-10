@@ -8,6 +8,9 @@
   Copyright (c)1990-2020 Kevin Boone. Distributed under the terms of the
   GNU Public Licence, v3.0
 
+  Modified 2026-12 by Mahan Electronic (MahanElectronic/solunar):
+  moon distance from Meeus, Astronomical Algorithms ch. 47.
+
   ==========================================================================*/
 
 #include <stdlib.h>
@@ -149,6 +152,70 @@ const char *moonephemera_get_phase_name (double phase)
 
 /*============================================================================
   
+  moonephemera_get_distance
+
+  MahanElectronic fork: the distance between the centres of the Earth and
+  the Moon, in km, from J. Meeus, Astronomical Algorithms (2nd ed., 1998),
+  chapter 47: the mean distance and the cosine terms of table 47.A (sum r).
+  Meeus gives this series to about 10 km; tests/compare_ephem.py checks it
+  against PyEphem. The distance moonephemera_get_moon_state computed before
+  was off by up to about 8000 km.
+
+  ==========================================================================*/
+/* D, M, M', F multipliers and the coefficient of sum r (0.001 km). */
+static const int MOON_DIST_TERMS[][5] =
+  {
+  {0, 0, 1, 0, -20905355}, {2, 0, -1, 0, -3699111}, {2, 0, 0, 0, -2955968},
+  {0, 0, 2, 0, -569925}, {0, 1, 0, 0, 48888}, {0, 0, 0, 2, -3149},
+  {2, 0, -2, 0, 246158}, {2, -1, -1, 0, -152138}, {2, 0, 1, 0, -170733},
+  {2, -1, 0, 0, -204586}, {0, 1, -1, 0, -129620}, {1, 0, 0, 0, 108743},
+  {0, 1, 1, 0, 104755}, {2, 0, 0, -2, 10321}, {0, 0, 1, -2, 79661},
+  {4, 0, -1, 0, -34782}, {0, 0, 3, 0, -23210}, {4, 0, -2, 0, -21636},
+  {2, 1, -1, 0, 24208}, {2, 1, 0, 0, 30824}, {1, 0, -1, 0, -8379},
+  {1, 1, 0, 0, -16675}, {2, -1, 1, 0, -12831}, {2, 0, 2, 0, -10445},
+  {4, 0, 0, 0, -11650}, {2, 0, -3, 0, 14403}, {0, 1, -2, 0, -7003},
+  {2, -1, -2, 0, 10056}, {1, 0, 1, 0, 6322}, {2, -2, 0, 0, -9884},
+  {0, 1, 2, 0, 5751}, {2, -2, -1, 0, -4950}, {2, 0, 1, -2, 4130},
+  {4, -1, -1, 0, -3958}, {3, 0, -1, 0, 3258}, {2, 1, 1, 0, 2616},
+  {4, -1, -2, 0, -1897}, {0, 2, -1, 0, -2117}, {2, 2, -1, 0, 2354},
+  {4, 0, 1, 0, -1423}, {0, 0, 4, 0, -1117}, {4, -1, 0, 0, -1571},
+  {1, 0, -2, 0, -1739}, {0, 0, 2, -2, -4421}, {0, 2, 1, 0, 1165},
+  {2, 0, -1, -2, 8752}
+  };
+
+double moonephemera_get_distance (time_t t)
+  {
+  KLOG_IN
+  double T = (datetimeconv_time_to_jd (t) - 2451545.0) / 36525.0;
+  double D = 297.8501921 + 445267.1114034 * T - 0.0018819 * T * T
+    + T * T * T / 545868.0 - T * T * T * T / 113065000.0;
+  double M = 357.5291092 + 35999.0502909 * T - 0.0001536 * T * T
+    + T * T * T / 24490000.0;
+  double MP = 134.9633964 + 477198.8675055 * T + 0.0087414 * T * T
+    + T * T * T / 69699.0 - T * T * T * T / 14712000.0;
+  double F = 93.2720950 + 483202.0175233 * T - 0.0036539 * T * T
+    - T * T * T / 3526000.0 + T * T * T * T / 863310000.0;
+  /* The terms with M carry the Earth's eccentricity factor E, or E^2. */
+  double E = 1.0 - 0.002516 * T - 0.0000074 * T * T;
+
+  double sum_r = 0.0;
+  int n = sizeof (MOON_DIST_TERMS) / sizeof (MOON_DIST_TERMS[0]);
+  for (int i = 0; i < n; i++)
+    {
+    const int *k = MOON_DIST_TERMS[i];
+    double arg = k[0] * D + k[1] * M + k[2] * MP + k[3] * F;
+    double term = k[4] * mathutil_cos_deg (mathutil_fix_angle (arg));
+    if (abs (k[1]) == 1) term *= E;
+    else if (abs (k[1]) == 2) term *= E * E;
+    sum_r += term;
+    }
+  double result = 385000.56 + sum_r / 1000.0;
+  KLOG_OUT
+  return result;
+  }
+
+/*============================================================================
+  
   moonephemera_get_moon_state
 
   ==========================================================================*/
@@ -190,7 +257,11 @@ void moonephemera_get_moon_state (double latitude, double longitude,
   double MoonFraction = mathutil_fix_angle (MoonAgeDegrees) / 360.0;
   *phase = MoonFraction;
   *age = MoonFraction * SYNMONTH;
-  *distance = MoonDist;
+  // MahanElectronic fork: MoonDist was off by up to about 8000 km;
+  //  moonephemera_get_distance is good to about 10 km. Phase and age are
+  //  as before.
+  (void) MoonDist;
+  *distance = moonephemera_get_distance (time);
   *phase_name = moonephemera_get_phase_name (*phase);
 
   *moon_flags = 0;
